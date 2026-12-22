@@ -84,6 +84,7 @@ module = [
     "mplcursors.*",
     "pandas",
     "pandas.*",
+    "quviz.*",
     "remayn.*",
     "scipy",
     "scipy.*",

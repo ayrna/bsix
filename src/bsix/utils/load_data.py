@@ -3,12 +3,13 @@ from importlib import resources
 
 import numpy as np
 import pandas as pd
+from quviz import quviz
 from scipy.stats import mode
 from sklearn.model_selection import train_test_split
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
 
-def _prepare_data(df, test_size, validation_size, seed):
+def _prepare_data(df, dataset_name, test_size, validation_size, seed):
     """
     Prepare the dataset for training, validation and testing.
     """
@@ -48,13 +49,14 @@ def _prepare_data(df, test_size, validation_size, seed):
     index = df.index
 
     # Print dataset information
-    df.info()
-    print()
-    print(df.describe(include="all"))
-    print()
+    quviz(
+        df,
+        name=dataset_name,
+        target_vars=labels,
+    )
 
     # One-hot encoding for categorical variables (excluding labels)
-    categorical_cols = df.select_dtypes(include=["object"]).columns.tolist()
+    categorical_cols = df.select_dtypes(include=["object", "string"]).columns.tolist()
     # Remove label columns from categorical encoding
     categorical_cols = [col for col in categorical_cols if col not in labels]
     df = pd.get_dummies(df, columns=categorical_cols, drop_first=True)
@@ -236,6 +238,12 @@ def load_data_arff(data_dir, dataset_name):
             lambda x: x.decode("utf-8") if isinstance(x, bytes) else x
         )
 
+        unique_vals = set(df[col].dropna().unique())
+        valid_vals = unique_vals - {"?"}
+        if valid_vals and valid_vals.issubset({"True", "False"}):
+            mapped = df[col].map({"True": True, "False": False, "?": None})
+            df[col] = mapped.astype("bool")
+
     print(f"\n- - - - {dataset_name} (arff) - - - -\n")
 
     return df
@@ -249,7 +257,8 @@ def load_data_csv(data_dir, dataset_name):
     # Load dataset
     try:
         path = resources.files(data_dir) / dataset_name
-        df = pd.read_csv(path)
+        df = pd.read_csv(path, skipinitialspace=True)
+        df = df.convert_dtypes()
     except (OSError, KeyError) as err:
         raise ValueError("Dataset not found.") from err
 
@@ -358,7 +367,7 @@ def get_data(
     validation_size=0.2,
     scaler_name="standard",
     scaler=None,
-    preprocess=True,
+    preprocess=False,
     to_multitask=False,
     seed=0,
 ):
@@ -378,7 +387,7 @@ def get_data(
             val_idx,
             test_idx,
             feature_names,
-        ) = _prepare_data(df, test_size, validation_size, seed)
+        ) = _prepare_data(df, dataset_name, test_size, validation_size, seed)
     elif ".h5" in dataset_name:
         (
             X_train,
@@ -392,7 +401,11 @@ def get_data(
             test_idx,
             feature_names,
         ) = _prepare_data(
-            load_data_hdf(data_dir, dataset_name), test_size, validation_size, seed
+            load_data_hdf(data_dir, dataset_name),
+            dataset_name,
+            test_size,
+            validation_size,
+            seed,
         )
     elif ".arff" in dataset_name:
         (
@@ -407,7 +420,11 @@ def get_data(
             test_idx,
             feature_names,
         ) = _prepare_data(
-            load_data_arff(data_dir, dataset_name), test_size, validation_size, seed
+            load_data_arff(data_dir, dataset_name),
+            dataset_name,
+            test_size,
+            validation_size,
+            seed,
         )
     elif ".csv" in dataset_name:
         (
@@ -422,7 +439,11 @@ def get_data(
             test_idx,
             feature_names,
         ) = _prepare_data(
-            load_data_csv(data_dir, dataset_name), test_size, validation_size, seed
+            load_data_csv(data_dir, dataset_name),
+            dataset_name,
+            test_size,
+            validation_size,
+            seed,
         )
     else:
         raise ValueError("Wrong format of dataset.")
